@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="PhonePad">
+<meta name="theme-color" content="#cfd1d5">
+<title>PhonePad</title>
+<style>
+  /* 매직 트랙패드(실버) 느낌: 알루미늄 바탕 + 헤어라인(빗질) 결 + 빛 반사 + 가장자리 하이라이트 */
+  :root { --fg:#2c2d31; --dim:#6b6d73; --line:rgba(0,0,0,.09); --ok:#28b04b; --bad:#e5483f;
+    --brushed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0035 0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E"); }
+  html,body { margin:0; height:100%; color:var(--fg);
+    font-family:-apple-system,system-ui,sans-serif; overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:none;
+    /* 바깥 틀: 조금 더 어두운 알루미늄 */
+    background:var(--brushed), linear-gradient(180deg, #cfd1d5 0%, #b9bbc1 100%);
+    background-blend-mode:soft-light, normal; }
+
+  /* 트랙패드 판 */
+  #pad { position:fixed; touch-action:none;
+    left:10px; right:10px; top:calc(env(safe-area-inset-top) + 46px);
+    bottom:calc(env(safe-area-inset-bottom) + 74px);
+    border-radius:26px; overflow:hidden;
+    background:
+      linear-gradient(112deg, rgba(255,255,255,0) 28%, rgba(255,255,255,.42) 44%, rgba(255,255,255,0) 62%),
+      radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.55), rgba(255,255,255,0) 60%),
+      var(--brushed),
+      linear-gradient(180deg, #f1f2f4 0%, #dfe1e4 48%, #cdd0d4 100%);
+    background-blend-mode:normal, normal, soft-light, normal;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.95),          /* 위쪽 모서리 반짝임 */
+      inset 0 -1px 0 rgba(0,0,0,.10),               /* 아래쪽 모서리 그늘 */
+      inset 0 0 0 1px rgba(0,0,0,.06),
+      0 1px 0 rgba(255,255,255,.6),
+      0 2px 10px rgba(0,0,0,.10);
+    transition:filter .08s, box-shadow .08s, transform .08s; }
+  /* 꾹 눌렀을 때: 판이 살짝 눌려 들어가는 느낌 */
+  #pad.pressed { filter:brightness(.95); transform:scale(.996);
+    box-shadow: inset 0 2px 8px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.08), 0 1px 3px rgba(0,0,0,.08); }
+
+  #bar { position:fixed; top:env(safe-area-inset-top); left:0; right:0; z-index:3; height:46px; box-sizing:border-box;
+    display:flex; align-items:center; gap:10px; padding:0 18px; font-size:13px; color:var(--dim);
+    text-shadow:0 1px 0 rgba(255,255,255,.6); }
+  #dot { width:9px; height:9px; border-radius:50%; background:var(--bad); flex:none;
+    box-shadow:inset 0 1px 1px rgba(0,0,0,.25), 0 1px 0 rgba(255,255,255,.7); }
+  #dot.on { background:var(--ok); }
+  #status { flex:1; }
+  #gear { background:none; border:0; color:var(--dim); font-size:22px; padding:4px 6px;
+    text-shadow:0 1px 0 rgba(255,255,255,.7); }
+
+  /* 아래 클릭 버튼: 같은 금속 질감의 두 조각 */
+  #btns { position:fixed; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 8px); z-index:3;
+    display:flex; gap:8px; }
+  #btns div { flex:1; height:58px; display:flex; align-items:center; justify-content:center;
+    border-radius:16px; color:var(--dim); font-size:13px; touch-action:none;
+    text-shadow:0 1px 0 rgba(255,255,255,.7);
+    background:
+      linear-gradient(112deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.35) 48%, rgba(255,255,255,0) 66%),
+      var(--brushed), linear-gradient(180deg, #eceef0, #d3d5d9);
+    background-blend-mode:normal, soft-light, normal;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.10);
+    transition:filter .06s, box-shadow .06s; }
+  #btns div.down { filter:brightness(.93); color:var(--fg);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.18), inset 0 0 0 1px rgba(0,0,0,.08); }
+
+  /* 설정 창: 반투명 유리 */
+  #panel { position:fixed; left:14px; right:14px; top:calc(env(safe-area-inset-top) + 52px); z-index:4;
+    background:rgba(246,247,249,.82); -webkit-backdrop-filter:blur(22px) saturate(1.4); backdrop-filter:blur(22px) saturate(1.4);
+    border:1px solid rgba(255,255,255,.7); box-shadow:0 10px 30px rgba(0,0,0,.18);
+    border-radius:18px; padding:16px; display:none; }
+  #panel.show { display:block; }
+  #panel label { display:flex; align-items:center; justify-content:space-between; gap:12px;
+    margin:10px 0; font-size:14px; }
+  #panel input[type=range] { flex:1; max-width:60%; accent-color:#7d8088; }
+  #panel input[type=checkbox] { accent-color:#5f6269; }
+  #panel select { font-size:13px; padding:4px 6px; border-radius:8px; border:1px solid rgba(0,0,0,.12);
+    background:rgba(255,255,255,.7); color:var(--fg); max-width:62%; }
+
+  #codebox { position:fixed; inset:0; z-index:5; display:none;
+    background:rgba(214,216,220,.86); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+    align-items:center; justify-content:center; flex-direction:column; gap:14px; color:var(--fg); }
+  #codebox.show { display:flex; }
+  #codebox input { font-size:28px; letter-spacing:8px; width:200px; text-align:center; padding:10px;
+    border-radius:12px; border:1px solid rgba(0,0,0,.12); background:#fff; color:var(--fg);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.12); }
+  #codebox button { font-size:16px; padding:10px 28px; border-radius:12px; border:0; background:#0a84ff; color:#fff; }
+</style>
+</head>
+<body>
+<div id="pad"></div>
+
+<div id="bar">
+  <div id="dot"></div><div id="status">연결 중…</div>
+  <button id="gear" aria-label="설정">⚙︎</button>
+</div>
+
+<div id="panel">
+  <label>커서 속도 <input id="speed" type="range" min="0.5" max="4" step="0.1"></label>
+  <label>가속 <input id="accel" type="range" min="0" max="3" step="0.1"></label>
+  <label>스크롤 속도 <input id="scroll" type="range" min="0.3" max="4" step="0.1"></label>
+  <label>스크롤 방향 반대로 (맥 설정과 반대로) <input id="invert" type="checkbox"></label>
+  <label>관성 스크롤 (튕기면 미끄러지듯) <input id="inertia" type="checkbox"></label>
+  <label>꾹 눌러서 클릭 <input id="press" type="checkbox"></label>
+  <label>꾹 누르는 시간 <input id="pressMs" type="range" min="200" max="800" step="50"></label>
+</div>
+
+<div id="btns"><div id="bl">왼쪽 클릭</div><div id="br">오른쪽 클릭</div></div>
+
+<div id="codebox">
+  <div>맥 터미널에 표시된 접속 코드를 입력하세요</div>
+  <input id="code" inputmode="numeric" maxlength="6" autocomplete="off">
+  <button id="codeok">연결</button>
+</div>
+
+<script>
+// ---------- 설정 저장 (브라우저 저장소가 막혀도 동작하도록 try/catch)
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('pp_' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('pp_' + k, JSON.stringify(v)); } catch {} }
+};
+const S = { speed: store.get('speed', 1.8), accel: store.get('accel', 1.2),
+            scroll: store.get('scroll', 1.5), invert: store.get('invert', false) };
+for (const k of ['speed', 'accel', 'scroll']) {
+  const el = document.getElementById(k); el.value = S[k];
+  el.oninput = () => { S[k] = +el.value; store.set(k, S[k]); };
+}
+S.inertia = store.get('inertia', true);
+S.press = store.get('press', true); S.pressMs = store.get('pressMs', 400);
+for (const k of ['invert', 'inertia', 'press']) {
+  const el = document.getElementById(k); el.checked = S[k];
+  el.onchange = () => { S[k] = el.checked; store.set(k, S[k]); };
+}
+document.getElementById('gear').onclick = () => document.getElementById('panel').classList.toggle('show');
+
+// ---------- 접속 코드: URL의 ?k= 우선, 없으면 저장값
+let token = new URLSearchParams(location.search).get('k') || store.get('token', '');
+if (token) store.set('token', token);
+
+// ---------- 연결
+const dot = document.getElementById('dot'), statusEl = document.getElementById('status');
+let ws = null, retry = null, delay = 1000;
+function setStatus(on, text) { dot.classList.toggle('on', on); statusEl.textContent = text; }
+function connect() {
+  clearTimeout(retry);
+  if (!token) { askCode(); return; }
+  try { ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?k=${encodeURIComponent(token)}`); }
+  catch { retry = setTimeout(connect, 1500); return; }
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === 'auth_fail') { token = ''; store.set('token', ''); askCode(true); }
+    if (m.t === 'ok') delay = 1000;
+    if (m.t === 'ok') setStatus(true, m.perm ? '연결됨' : '연결됨 · 맥에서 손쉬운 사용 권한 필요');
+  };
+  ws.onclose = () => {
+    // 맥 서버가 꺼졌을 때 배터리를 아끼도록 재시도 간격을 1초 → 최대 15초로 점점 늘림.
+    // 화면을 안 보고 있으면 재시도하지 않고, 다시 볼 때 바로 연결함.
+    if (!token) return;
+    if (document.hidden) { setStatus(false, '연결 끊김'); return; }
+    setStatus(false, `맥에 연결할 수 없음 · ${Math.round(delay / 1000)}초 뒤 다시 시도`);
+    retry = setTimeout(connect, delay); delay = Math.min(delay * 1.6, 15000);
+  };
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+function askCode(wrong) {
+  const box = document.getElementById('codebox'), inp = document.getElementById('code');
+  box.classList.add('show'); setStatus(false, wrong ? '코드가 틀렸어요' : '접속 코드 필요');
+  document.getElementById('codeok').onclick = () => {
+    token = inp.value.trim(); store.set('token', token); box.classList.remove('show'); connect();
+  };
+}
+
+// ---------- 화면 꺼짐 방지
+let wake = null;
+async function keepAwake() { try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.onrelease = () => wake = null; } } catch {} }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { keepAwake(); if (!ws || ws.readyState > 1) { delay = 1000; connect(); } }
+});
+
+// ---------- 이동량을 프레임 단위로 모아서 전송 (지연·트래픽 감소)
+let mx = 0, my = 0, sx = 0, sy = 0, msx = 0, msy = 0, zv = 0, rv = 0, raf = 0;
+function flush() {
+  raf = 0; const out = [];
+  if (mx || my) { out.push({ t: 'm', x: +mx.toFixed(2), y: +my.toFixed(2) }); mx = my = 0; }
+  if (sx || sy) { out.push({ t: 's', x: +sx.toFixed(2), y: +sy.toFixed(2) }); sx = sy = 0; }
+  if (msx || msy) { out.push({ t: 's', x: +msx.toFixed(2), y: +msy.toFixed(2), m: 1 }); msx = msy = 0; }
+  if (zv) { out.push({ t: 'z', v: +zv.toFixed(5) }); zv = 0; }
+  if (rv) { out.push({ t: 'r', v: +rv.toFixed(3) }); rv = 0; }
+  if (out.length) send(out.length === 1 ? out[0] : out);
+}
+function schedule() { if (!raf) raf = requestAnimationFrame(flush); }
+function now() { return performance.now(); }
+// 시작/끝 표시: 진짜 트랙패드처럼 모든 스크롤·핀치는 '시작 → 진행 → 끝'으로 짝지어 보낸다.
+// (끝이 빠지면 맥의 앱이 제스처가 계속되는 줄 알고 엉뚱하게 동작함 — 예: 줌 모드가 남음)
+function mark(t, p) { flush(); send({ t, p }); }
+
+// ---------- 패드 제스처
+const pad = document.getElementById('pad');
+let g = null;                                  // 현재 제스처
+let lastTap = { time: 0, x: 0, y: 0 };
+let inertia = 0;                               // 관성 스크롤 애니메이션
+function centroid(list) {
+  let x = 0, y = 0; for (const t of list) { x += t.clientX; y += t.clientY; }
+  return { x: x / list.length, y: y / list.length };
+}
+function spread(list) {                        // 손가락들이 얼마나 벌어져 있는지 (핀치 판단용)
+  if (list.length < 2) return 0;
+  const c = centroid(list); let s = 0;
+  for (const t of list) s += Math.hypot(t.clientX - c.x, t.clientY - c.y);
+  return s / list.length;
+}
+function angle(list) {                         // 두 손가락을 잇는 선의 각도 (회전 판단용)
+  if (list.length !== 2) return 0;
+  const [a, b] = [...list].sort((p, q) => p.identifier - q.identifier);
+  return Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI;
+}
+function wrap(d) { while (d > 180) d -= 360; while (d < -180) d += 360; return d; }
+function gesture(n) { flush(); send({ t: 'g', n }); }
+
+function stopInertia() {                       // 미끄러지는 중에 손가락이 닿으면 즉시 멈춤 (트랙패드와 동일)
+  if (inertia) { cancelAnimationFrame(inertia); inertia = 0; mark('sp', 'me'); return true; }
+  return false;
+}
+function startInertia(vx, vy) {                // 손가락을 튕기듯 떼면 스크롤이 서서히 멈춤
+  mark('sp', 'mb');
+  let last = performance.now();
+  const step = (ts) => {
+    const dt = Math.min(ts - last, 32); last = ts;
+    msx += vx * dt; msy += vy * dt;
+    const decay = Math.pow(0.996, dt); vx *= decay; vy *= decay;
+    flush();
+    if (Math.hypot(vx, vy) > 0.02) inertia = requestAnimationFrame(step);
+    else { inertia = 0; mark('sp', 'me'); }
+  };
+  inertia = requestAnimationFrame(step);
+}
+function pressDown() {                         // 꾹 누름 → 왼쪽 버튼 누름, 이후 움직이면 드래그
+  g.pressed = true; g.drag = true;
+  flush(); send({ t: 'd', b: 'l' }); pad.classList.add('pressed');
+}
+function cancelPress() { if (g && g.pressTimer) { clearTimeout(g.pressTimer); g.pressTimer = 0; } }
+
+// 지금 진행 중인 두 손가락 제스처를 끝낸다 (손가락 수가 바뀌거나 모두 뗐을 때)
+function closeMode(allowInertia, T) {
+  if (!g || !g.mode) return;
+  if (g.mode === 'scroll') {
+    mark('sp', 'e');
+    // 손가락을 '튕기듯' 뗐을 때만 관성: 마지막 움직임 직후에 떼고, 손가락 속도가 충분히 빠를 때
+    if (allowInertia && S.inertia && T - g.lastT < 80 && Math.hypot(g.sv.x, g.sv.y) / (S.scroll * 2) > 0.5)
+      startInertia(g.sv.x, g.sv.y);
+  } else if (g.mode === 'pinch') {
+    mark('gp', 'e');
+  }
+  g.wasMode = true; g.mode = null;
+}
+function resetGroup(t, T) {                    // 손가락 수가 바뀔 때 기준점 다시 잡기 (튐 방지)
+  closeMode(false, T);
+  g.n = t.length; g.last = centroid(t); g.lastT = T;
+  g.base = spread(t); g.ang = angle(t); g.acc = { x: 0, y: 0 }; g.rotAcc = 0; g.rotOn = false;
+  g.zoomBase = g.base;
+}
+
+pad.addEventListener('touchstart', (e) => {
+  e.preventDefault(); keepAwake();
+  const stopped = stopInertia();
+  document.getElementById('panel').classList.remove('show');
+  const t = e.targetTouches, c = centroid(t);
+  if (!g) {
+    g = { start: now(), max: t.length, dist: 0, origin: c, drag: false, v: 0, sv: { x: 0, y: 0 }, fired: false, mode: null,
+          stopper: stopped };                   // 미끄러지던 스크롤을 멈추려고 댄 손가락이면 클릭하지 않음
+    resetGroup(t, e.timeStamp);
+    // 탭 직후 다시 누르면 → 드래그 모드 (두 번 탭하고 끌기)
+    if (t.length === 1 && now() - lastTap.time < 300 && Math.hypot(c.x - lastTap.x, c.y - lastTap.y) < 45) {
+      g.drag = true; flush(); send({ t: 'd', b: 'l' });
+    } else if (t.length === 1 && S.press) {
+      // 꾹 누르기: 손가락을 움직이지 않고 잠깐 누르고 있으면 버튼이 눌림.
+      // (요즘 아이폰은 누르는 힘을 잴 수 없어서, 애플의 Haptic Touch처럼 '움직이지 않고 누른 시간'으로 판단)
+      const mine = g;
+      g.pressTimer = setTimeout(() => {
+        if (g === mine && g.max === 1 && g.dist < 8 && !g.drag) pressDown();
+      }, S.pressMs);
+    }
+  } else { g.max = Math.max(g.max, t.length); cancelPress(); resetGroup(t, e.timeStamp); }
+}, { passive: false });
+
+pad.addEventListener('touchmove', (e) => {
+  e.preventDefault(); if (!g) return;
+  const t = e.targetTouches, c = centroid(t), T = e.timeStamp;
+  if (t.length !== g.n) { resetGroup(t, T); return; }
+  const dx = c.x - g.last.x, dy = c.y - g.last.y, dt = Math.max(T - g.lastT, 4);
+  g.last = c; g.lastT = T; g.dist += Math.hypot(dx, dy);
+  if (g.dist >= 8) cancelPress();               // 이미 커서를 움직이는 중이면 꾹 누르기로 보지 않음
+
+  if (t.length === 1) {
+    // 속도는 '이벤트 사이 거리'가 아니라 '시간당 거리'로 계산 → 이벤트 간격이 들쭉날쭉해도 가속이 일정
+    g.v = g.v * 0.7 + (Math.hypot(dx, dy) / dt) * 0.3;
+    const f = S.speed * (1 + S.accel * Math.min(g.v, 3) * 0.8);
+    mx += dx * f; my += dy * f;
+  } else if (t.length === 2) {
+    const sp = spread(t), an = angle(t), da = wrap(an - g.ang);
+    g.ang = an; g.rotAcc += da;
+    g.acc.x += dx; g.acc.y += dy;
+    const k = S.scroll * 2 * (S.invert ? -1 : 1);
+    if (!g.mode) {                              // 처음 움직임으로 핀치·회전인지 스크롤인지 결정
+      const pinch = Math.abs(sp - g.base), pan = Math.hypot(g.acc.x, g.acc.y), rot = Math.abs(g.rotAcc);
+      if ((pinch > 22 && pinch > pan * 1.3) || (rot > 12 && pan < 40)) {
+        g.mode = 'pinch'; mark('gp', 'b');
+        g.zoomBase = g.base;                    // 판단하는 동안 벌린 만큼도 반영
+      } else if (pan > 10) {
+        g.mode = 'scroll'; mark('sp', 'b');
+        sx += g.acc.x * k; sy += g.acc.y * k;   // 판단하는 동안 움직인 만큼도 반영
+        schedule(); return;
+      }
+    }
+    if (g.mode === 'scroll') {
+      const ddx = dx * k, ddy = dy * k;
+      sx += ddx; sy += ddy;
+      g.sv.x = g.sv.x * 0.6 + (ddx / dt) * 0.4; g.sv.y = g.sv.y * 0.6 + (ddy / dt) * 0.4;
+    } else if (g.mode === 'pinch') {
+      // 확대·축소: 손가락이 벌어진 비율 그대로 (맥에 트랙패드 핀치 신호로 전달)
+      if (g.zoomBase > 0 && sp > 0) zv += Math.log(sp / g.zoomBase);
+      g.zoomBase = sp;
+      // 회전: 트랙패드처럼 10° 넘게 돌렸을 때부터 전달 (핀치 중 살짝 비틀어지는 건 무시)
+      if (!g.rotOn && Math.abs(g.rotAcc) > 10) { g.rotOn = true; rv += -g.rotAcc; }
+      else if (g.rotOn) rv += -da;              // 화면 좌표는 아래가 +라서 부호를 바꿔야 반시계가 +
+    }
+  } else if (t.length === 3 && !g.fired) {
+    g.acc.x += dx; g.acc.y += dy;
+    const ax = g.acc.x, ay = g.acc.y;
+    if (Math.max(Math.abs(ax), Math.abs(ay)) > 70) {   // 한 번 밀 때 한 번만 실행
+      g.fired = true;
+      if (Math.abs(ay) > Math.abs(ax)) gesture(ay < 0 ? 'mission' : 'expose');
+      else gesture(ax > 0 ? 'space_left' : 'space_right');
+    }
+  }
+  schedule();
+}, { passive: false });
+
+function end(e) {
+  e.preventDefault(); if (!g) return;
+  const t = e.targetTouches;
+  if (t.length > 0) { resetGroup(t, e.timeStamp); return; }
+  cancelPress(); flush();
+  const dur = now() - g.start;
+  // 탭 판정: 짧고, 거의 안 움직였고, 핀치·스크롤·세 손가락 제스처로 판정된 적이 없을 때만
+  const quick = dur < 250 && g.dist < 12 && !g.mode && !g.fired && !g.wasMode && !g.stopper;
+  closeMode(true, e.timeStamp);
+  if (g.drag) {
+    send({ t: 'u', b: 'l' });
+    if (g.pressed) pad.classList.remove('pressed');
+  }
+  else if (quick && g.max === 1) { send({ t: 'c', b: 'l' }); lastTap = { time: now(), x: g.origin.x, y: g.origin.y }; }
+  else if (quick && g.max === 2) send({ t: 'c', b: 'r' });
+  else if (quick && g.max === 3) gesture('lookup');
+  g = null;
+}
+pad.addEventListener('touchend', end, { passive: false });
+pad.addEventListener('touchcancel', end, { passive: false });
+
+// ---------- 하단 물리 버튼: 누르고 있는 동안 다른 손가락으로 끌면 드래그
+for (const [id, b] of [['bl', 'l'], ['br', 'r']]) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); keepAwake(); el.classList.add('down'); flush(); send({ t: 'd', b }); }, { passive: false });
+  const up = (e) => { e.preventDefault(); el.classList.remove('down'); flush(); send({ t: 'u', b }); };
+  el.addEventListener('touchend', up, { passive: false });
+  el.addEventListener('touchcancel', up, { passive: false });
+}
+
+// 더블탭 확대 등 기본 동작 차단
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.DS_Store
+# 비밀키·인증서는 폴더 밖(~/.phonepad)에 저장되지만, 실수로 복사해 넣는 경우 대비
+*.key
+*.pem
+*.crt
+.phonepad*
+build/
+dist/
+.build-venv/
+*.spec
+.icon-build/
+*.iconset
